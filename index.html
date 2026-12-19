@@ -433,29 +433,7 @@
     $("videoSec").remove();
   }
 
-  // ---------- Embeds ----------
-  function embedHtml(url) {
-    const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-    if (yt) return '<iframe src="' + yt[1] + '" allowfullscreen></iframe>';
-    const sp = url.match(/open\.spotify\.com\/(?:track|album|playlist)\/([A-Za-z0-9]+)/);
-    if (sp) return '<iframe src="' + sp[0].split('/').pop() + '" width="100%" height="232" frameborder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>';
-    return '';
-  }
-  if ((SITE.embeds || []).length) {
-    SITE.embeds.forEach(e => {
-      const card = el("div", { class: "embed-card" });
-      const html = embedHtml(e.url);
-      if (!html) return;
-      card.innerHTML = html;
-      const info = el("div", { class: "embed-info" });
-      info.appendChild(el("h3", {}, e.title || "Embed"));
-      info.appendChild(el("p", {}, e.note || ""));
-      card.appendChild(info);
-      $("embeds").appendChild(card);
-    });
-  } else {
-    $("embedSec").remove();
-  }
+
 
   // ---------- Projects ----------
   if (!SITE.addons.length) $("addonSec").remove();
