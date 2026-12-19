@@ -1,8 +1,0 @@
-{
-  "version": "1.6.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node tests/test_core.mjs && node tests/test_romanization.mjs && node tests/test_whisper_options.mjs && node tests/test_indic_asr.mjs && node tests/test_auto_emphasis.mjs && node tests/test_settings_cache.mjs"
-  }
-}
