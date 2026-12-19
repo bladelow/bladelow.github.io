@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12151c">
+<title>LyricGlyph Studio 1.6.0</title>
+<meta name="description" content="A lightweight browser-based music and word-timing editor for LyricGlyph.">
+<link rel="icon" type="image/png" href="assets/lyricglyph-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<!-- Keep ONNX Runtime as a shared peer dependency so the app can enable its proxy worker before the separator creates a session. -->
+<script type="importmap">
+{
+  "imports": {
+    "onnxruntime-web": "https://esm.sh/onnxruntime-web@1.29.0"
+  }
+}
+</script>
+</head>
+<body>
+<div class="ambient-bg" id="ambientBg" aria-hidden="true"><canvas id="ambientCanvas"></canvas></div>
+<header class="top">
+  <div class="brand"><img class="logo" src="assets/lyricglyph-icon.png" alt=""><h1>LyricGlyph <span>STUDIO</span></h1></div>
+  <p class="sub">Music to Minecraft lyrics</p>
+  <div class="top-actions"><span class="save-state" id="saveState">Local project</span><button type="button" class="settings-trigger" id="openSettings" aria-label="Open settings" aria-haspopup="dialog" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a7.8 7.8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a7.8 7.8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a7.8 7.8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a7.8 7.8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/></svg><span>Settings</span></button></div>
+</header>
+
+<nav class="workflow" aria-label="Studio workflow">
+  <button type="button" class="step-tab active" data-step="audio" aria-current="step"><span>Audio</span></button>
+  <button type="button" class="step-tab" data-step="lyrics"><span>Lyrics</span></button>
+  <button type="button" class="step-tab" data-step="roman"><span class="full">Romanization</span><span class="short">Roman</span></button>
+  <button type="button" class="step-tab" data-step="processing"><span class="full">Processing</span><span class="short">Process</span></button>
+  <button type="button" class="step-tab" data-step="timeline"><span>Timeline</span></button>
+  <button type="button" class="step-tab" data-step="export"><span>Export</span></button>
+</nav>
+<main class="layout">
+  <section class="rail" aria-label="Steps">
+
+    <div class="card" id="card-song">
+      <h2>Audio</h2>
+      <p class="audio-intro">Add vocal and instrumental tracks for best results.</p>
+      <div class="manual-import primary-stems" aria-label="Import vocal and instrumental files">
+        <span class="manual-import-label">Vocal + instrumental</span>
+        <div class="manual-import-buttons">
+          <button type="button" class="stem-pick" id="importVocalBtn"><span>＋ Vocal file</span><small>Voice track</small></button>
+          <button type="button" class="stem-pick" id="importInstrumentalBtn"><span>＋ Instrumental file</span><small>Backing music</small></button>
+        </div>
+        <input type="file" id="manualVocalFile" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden>
+        <input type="file" id="manualInstrumentalFile" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden>
+        <p class="status" id="manualStemStatus" role="status"></p>
+      </div>
+      <p class="fine stem-hint">Need separate tracks? Try <a href="https://poppop.ai/ai-vocal-remover" target="_blank" rel="noopener">PopPop AI</a>, then add both files here.</p>
+      <details class="original-import"><summary>Or import a full song instead</summary>
+        <p class="fine">A full song works too.</p>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="audio/*,.ogg,.oga,.opus,.mp3,.wav,.flac,.m4a,.aac">
+          <span class="drop-main" id="dropMain">Choose original song</span>
+          <span class="drop-hint" id="dropHint">OGG, MP3, WAV, FLAC, M4A</span>
+        </label>
+      </details>
+      <button class="primary big" id="auto" disabled>Generate lyrics & timing</button>
+      <div class="bar" id="bar" hidden><i id="barFill"></i></div>
+      <p class="status" id="autoStatus" role="status"></p>
+    </div>
+
+    <details class="card" id="card-local-audio">
+      <summary><h2>Audio separation <span class="chip experimental">Experimental</span></h2></summary>
+      <p class="local-note">Separate vocals in your browser for transcription.</p>
+      <button id="separateVocals" disabled>Separate vocals</button>
+      <div class="bar" id="barSep" hidden><i></i></div>
+      <p class="status" id="sepStatus" role="status"></p>
+      <div class="stem-previews" aria-live="polite">
+        <label class="field">Vocals <audio id="vocalPreview" controls preload="none" hidden></audio></label>
+        <label class="field">Instrumental <audio id="instrumentalPreview" controls preload="none" hidden></audio></label>
+      </div>
+      <button type="button" class="ghost" id="clearManualStems" disabled>Clear manual stems</button>
+      <p class="fine">First use downloads a 67 MB model. Manual tracks skip this download.</p>
+    </details>
+
+    <div class="card" id="card-lyr">
+      <h2>Lyrics <span class="chip" id="chip-lyr">waiting</span></h2>
+      <div class="two"><label class="field">Song name <input id="title" autocomplete="off" placeholder="Song title"></label><label class="field">Artist <input id="artist" autocomplete="off" placeholder="Artist name"></label></div>
+      <div class="btnrow">
+        <button id="googleSearch" disabled>Search lyrics on Google</button>
+        <button id="openMiniSearch" disabled>Open lyrics search panel</button>
+      </div>
+      <section class="mini-browser" id="miniBrowser" hidden>
+        <div class="mini-toolbar">
+          <input id="miniQuery" type="text" placeholder="Search Google for lyrics">
+          <button id="miniGo">Search in Google</button>
+          <button class="ghost" id="miniPaste">Paste copied lyrics</button>
+          <button class="ghost" id="miniClose">Close</button>
+        </div>
+        <div class="search-help">
+          <strong>Search opens in a new tab.</strong>
+          <p class="fine">Copy the lyrics, return here, then choose “Paste copied lyrics”.</p>
+        </div>
+      </section>
+      <label class="field">Song lyrics
+        <textarea id="lyricsText" rows="7" spellcheck="false" placeholder="Paste lyrics here, one line at a time."></textarea></label>
+      <p class="status" id="lyrStatus" role="status"></p>
+      <div class="step-actions"><button class="primary" id="lyricsContinue" type="button">Next</button></div>
+      <button id="applyLyr" disabled hidden>Apply lyrics to timing</button>
+    </div>
+
+    <div class="card" id="card-roman">
+      <h2>Romanization</h2>
+      <div class="two"><label class="field">Original<textarea id="originalLyrics" rows="5" readonly placeholder="Add lyrics first"></textarea></label><label class="field">Romanized<textarea id="romanLyrics" rows="5" placeholder="Edit Romanized lyrics"></textarea></label></div>
+      <div class="roman-actions">
+        <label class="inline">Language
+          <select id="romanLanguage">
+            <option value="auto" selected>Auto-detect script</option>
+            <option value="hi">Hindi / Devanagari</option><option value="mr">Marathi / Devanagari</option>
+            <option value="ne">Nepali / Devanagari</option><option value="bn">Bengali</option>
+            <option value="gu">Gujarati</option><option value="pa">Punjabi</option><option value="or">Odia</option>
+            <option value="ta">Tamil</option><option value="te">Telugu</option><option value="kn">Kannada</option>
+            <option value="ml">Malayalam</option><option value="as">Assamese</option><option value="si">Sinhala</option>
+            <option value="ko">Korean</option><option value="ru">Russian / Ukrainian</option>
+            <option value="ja">Japanese</option>
+            <option value="ar">Arabic</option>
+            <option value="th">Thai</option>
+          </select>
+        </label>
+        <button type="button" id="autoRomanize">Auto romanize</button>
+      </div>
+      <p class="fine" id="romanStatus">Romanized lyrics are used for timing. Your original stays unchanged.</p>
+      <div class="step-actions"><button class="primary" id="romanContinue" type="button">Next</button></div>
+    </div>
+
+    <div class="card" id="card-asr">
+      <h2>Processing <span class="chip" id="chip-asr">waiting</span></h2>
+      <label class="field">Spoken language
+        <select id="asrLanguage">
+          <option value="english" selected>English</option>
+          <option value="hindi">Hindi</option>
+        </select>
+      </label>
+      <p class="fine" id="asrEngineHint">English uses Whisper locally in your browser.</p>
+      <div class="two" id="whisperAsrOptions">
+        <label class="field">Accuracy
+          <select id="model">
+            <option value="Xenova/whisper-tiny">Fast · Tiny</option>
+            <option value="Xenova/whisper-base" selected>Balanced · Base</option>
+            <option value="Xenova/whisper-small">Accurate · Small</option>
+          </select></label>
+        <label class="field">Run on
+          <select id="device">
+            <option value="wasm">Processor</option>
+            <option value="webgpu" selected>Graphics chip</option>
+          </select></label>
+      </div>
+      <button id="runAsr" disabled>Transcribe</button>
+      <button class="ghost" id="cancelAsr" hidden>Cancel</button>
+      <button class="ghost" id="useTranscript" hidden>Use heard words</button>
+      <div class="bar" id="barAsr" hidden><i></i></div>
+      <p class="status" id="asrStatus" role="status"></p>
+      <p class="fine">Audio stays in your browser. Hindi uses a separate Indic model; its first download is about 138 MB. English model downloads are smaller and cached by your browser.</p>
+    </div>
+
+    <div class="card" id="card-export">
+      <div class="section-head export-head"><h2>Export</h2><button type="button" class="tiny-control" id="openProjectSongs" aria-controls="projectSongsPanel" aria-expanded="false">Manage songs</button></div>
+      <div class="two">
+        <label class="field">Title in the addon <input id="expTitle" autocomplete="off"></label>
+        <label class="field">File name <input id="expName" autocomplete="off" value="song.js"></label>
+      </div>
+      <ul class="problems" id="problems" hidden></ul>
+      <div class="summary" id="styleSummary" aria-live="polite"></div>
+      <details class="more">
+        <summary>JavaScript preview</summary>
+        <textarea id="preview" rows="8" readonly spellcheck="false"></textarea>
+      </details>
+      <div class="btnrow">
+        <button class="primary" id="dlJs" disabled>Download .js</button>
+        <button id="copyJs" disabled>Copy</button>
+      </div>
+
+      <h3>Export to your addon</h3>
+      <p class="fine">Choose a LyricGlyph <code>.mcaddon</code> to add your saved songs.</p>
+      <label class="drop small"><input type="file" id="addonFile" accept=".mcaddon,.zip"><span class="drop-main" id="addonName">Choose your .mcaddon</span></label>
+      <div id="addonBox" hidden>
+        <p class="fine" id="addonCompatibility"></p>
+        <p class="project-export-count" id="exportSongCount">0 songs ready to export.</p>
+        <fieldset class="slots" id="slots"><legend>Song slot</legend></fieldset>
+        <label class="field">Audio to put in the addon
+          <select id="addonAudio"><option value="orig">Imported song (local audio)</option></select></label>
+        <div class="btnrow">
+          <button class="primary" id="buildAddon" disabled>Export addon</button>
+          <button id="dlOgg" disabled>Download .ogg</button>
+        </div>
+      </div>
+      <div class="bar" id="barOut" hidden><i></i></div>
+      <p class="status" id="exportStatus" role="status"></p>
+    </div>
+  </section>
+
+  <section class="stage" aria-label="Editor">
+    <div class="stage-side">
+      <div class="card player" id="card-player">
+        <div class="preview-toolbar"><strong>Lyric Preview</strong><span class="fine" id="previewInfo">Word by word</span><label class="inline preview-speed" title="Playback speed">Speed <select id="speed"><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option></select></label><button type="button" id="openLook" class="tiny-control">In-game look</button></div>
+        <p class="fine addon-edit-notice" id="addonEditNotice" hidden>Editing an existing addon song: its embedded audio is preserved. Edit the timed words here; title and artist can be changed in the song list.</p>
+        <div class="glyph idle" id="glyph" aria-live="off"><div class="glyph-text" id="glyphText"><span class="gw">-</span></div></div>
+        <div class="wavewrap"><canvas id="wave" aria-label="Waveform. Tap to seek, drag to pan, pinch to zoom."></canvas></div>
+        <div class="transport editor-transport" aria-label="Playback controls">
+          <button class="icon icon-button" id="play" disabled aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="filled" d="m8 5 11 7-11 7z"/></svg></button>
+          <button class="icon icon-button" id="stop" disabled aria-label="Stop playback" title="Stop playback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+          <button class="icon-button" id="timelineBack" type="button" title="Back 0.5 seconds" aria-label="Back 0.5 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 6l-9 6 9 6z"/></svg></button>
+          <button class="icon-button" id="timelinePlayPause" type="button" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="filled" d="m7 5 11 7-11 7z"/></svg></button>
+          <button class="icon-button" id="timelineForward" type="button" title="Forward 0.5 seconds" aria-label="Forward 0.5 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 6l9 6-9 6z"/></svg></button>
+          <span class="time" id="time">0:00.00 / 0:00.00</span>
+          <span class="spacer"></span>
+          <button class="icon-button history-button" id="undo" type="button" disabled title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
+          <button class="icon-button history-button" id="redo" type="button" disabled title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
+          <label class="check inline"><input type="checkbox" id="follow" checked> Follow</label>
+          <button class="icon icon-button" id="fit" type="button" aria-label="Fit waveform" title="Fit waveform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M3 12l5-5m-5 5 5 5m13-5-5-5m5 5-5 5"/></svg></button>
+          <button class="icon-button" id="timelineZoomFit" type="button" aria-label="Fit full timeline" title="Fit full timeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+        </div>
+      </div>
+
+      <div class="card look" id="card-look">
+        <button type="button" id="closeLook" class="look-close" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        <details id="lookDetails" open>
+          <summary><h2>In-game look <span class="chip">preview</span></h2></summary>
+          <p class="fine">These are the addon's own settings. Every player sets them in Minecraft (Settings); here they only change this preview.</p>
+
+          <div class="group"><span class="glabel">Lyrics display</span>
+            <div class="seg" data-look="displayMode" role="group" aria-label="Lyrics display"></div></div>
+
+          <div class="group"><span class="glabel">Color</span>
+            <div class="seg" data-look="colorMode" role="group" aria-label="Color mode"></div>
+            <div class="subopt" data-show="single"><div class="swatches" id="lookPalette" role="group" aria-label="Single color"></div></div>
+            <div class="subopt" data-show="rainbow"><div class="seg" data-look="rainbowScope" role="group" aria-label="Rainbow changes"></div></div>
+            <div class="subopt rgb" data-show="custom">
+              <label>R <input type="range" id="lookR" min="0" max="255" step="1"><output id="lookROut"></output></label>
+              <label>G <input type="range" id="lookG" min="0" max="255" step="1"><output id="lookGOut"></output></label>
+              <label>B <input type="range" id="lookB" min="0" max="255" step="1"><output id="lookBOut"></output></label>
+            </div>
+          </div>
+
+          <div class="group"><span class="glabel">Emphasis</span>
+            <label class="check"><input type="checkbox" id="lookEmphasisOn"> Enabled (only words you mark are emphasized)</label>
+            <div class="swatches" id="lookEmphasisPalette" role="group" aria-label="Emphasis color"></div>
+          </div>
+
+          <div class="group"><span class="glabel">Size</span>
+            <label class="rng">Normal text <input type="range" id="lookSizeNormal"><output id="lookSizeNormalOut"></output></label>
+            <label class="rng">Emphasis text <input type="range" id="lookSizeEmphasis"><output id="lookSizeEmphasisOut"></output></label>
+          </div>
+          <button type="button" class="ghost" id="lookReset">Reset preview look</button>
+        </details>
+      </div>
+    </div>
+
+    <div class="card" id="card-words">
+      <h2>Timeline <span class="count" id="count">0 words</span></h2>
+
+      <div class="legend"><i class="sw unc"></i> Check <i class="sw emp"></i> Emphasis <i class="sw ln"></i> Line start</div>
+      <div class="timeline-head"><strong>Word timeline</strong><span class="fine">Drag to retime · pinch to zoom</span></div>
+      <div class="timeline-scroll" id="timelineScroll"><div class="timeline" id="timeline"><p class="empty">No timeline yet.</p></div></div>
+      <div class="list" id="list" role="list"><p class="empty">No words yet.</p></div>
+      <p class="fine">Select a word to edit its text or timing.</p>
+
+      <div class="tools" id="tools">
+        <button class="icon-button" id="addWord" type="button" disabled title="Add word at playhead" aria-label="Add word at playhead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="icon-button" id="setTime" type="button" disabled title="Set time to playhead" aria-label="Set time to playhead"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+        <button class="icon-button" id="minus" type="button" disabled title="Move selected word earlier by 0.05 seconds" aria-label="Move selected word earlier by 0.05 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+        <button class="icon-button" id="plus" type="button" disabled title="Move selected word later by 0.05 seconds" aria-label="Move selected word later by 0.05 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button>
+        <label class="check inline icon-toggle" title="Loop playback"><input type="checkbox" id="loop" aria-label="Loop playback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2 21 6l-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg></label>
+        <button class="icon-button" id="autoEmphasis" type="button" disabled title="Apply auto emphasis" aria-label="Apply auto emphasis" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+        <button class="icon-button" id="nextUnc" type="button" disabled title="Next uncertain word" aria-label="Next uncertain word"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+        <button class="icon-button" id="reviewed" type="button" disabled title="Mark reviewed" aria-label="Mark reviewed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg></button>
+        <button class="icon-button" id="sort" type="button" disabled title="Sort by time" aria-label="Sort by time"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16m0 0-4-4m4 4 4-4M16 20V4m0 0-4 4m4-4 4 4"/></svg></button>
+        <button class="icon-button danger" id="del" type="button" disabled title="Delete selected (Delete)" aria-label="Delete selected"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button>
+      </div>
+
+      <div class="style-tools" id="styleTools" aria-label="Style selected words">
+        <strong class="glabel">Selected words</strong>
+        <div class="style-row">
+          <button class="icon-button" id="toggleEmphasis" type="button" disabled title="Emphasize selected words" aria-label="Emphasize selected words"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+          <button class="icon-button" id="lineStart" type="button" disabled title="Start a new line here" aria-label="Start a new line here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16m0 0h9m0 0-4-4m4 4-4 4M8 9h10"/></svg></button>
+          <button class="icon-button" id="lineJoin" type="button" disabled title="Join previous line" aria-label="Join previous line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16m0 0 4-4m-4 4-4-4M8 9h10v6"/></svg></button>
+        </div>
+        <div class="style-row color-row">
+          <span class="fine">Word color</span>
+          <div class="swatches" id="wordPalette" role="group" aria-label="Word color"></div>
+          <label class="colorpick" title="Custom color"><input type="color" id="wordColor" value="#ff5722" disabled aria-label="Custom word color"></label>
+          <button class="icon-button" id="clearColor" type="button" disabled title="Clear selected word color" aria-label="Clear selected word color"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.5 5.5 13 13"/></svg></button>
+        </div>
+        <p class="fine">Custom word colors override player colors.</p>
+      </div>
+      <div class="step-actions"><button class="primary" id="timelineContinue" type="button">Next</button></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="settings-overlay" id="settingsPanel" hidden>
+  <section class="card settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><h2 id="settingsTitle">Studio settings</h2><button type="button" id="closeSettings" class="icon-button" aria-label="Close settings" title="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="settings-content">
+      <section class="settings-section">
+        <h3>Appearance</h3>
+        <label class="setting-row"><span><strong>Reduce motion</strong><small>Stop interface transitions and the ambient background animation.</small></span><input type="checkbox" id="settingReduceMotion"></label>
+      </section>
+      <section class="settings-section">
+        <h3>Cache preferences</h3>
+        <label class="setting-row"><span><strong>AI model cache</strong><small>Keep downloaded speech and vocal-separation models for faster future use.</small></span><input type="checkbox" id="settingCacheModels"></label>
+        <label class="setting-row"><span><strong>Addon song audio cache</strong><small>Save imported addon audio in this browser. Off by default; the loaded addon can still supply its original audio.</small></span><input type="checkbox" id="settingCacheAddonAudio"></label>
+        <label class="setting-row"><span><strong>Edited and preview song audio cache</strong><small>Save audio for new or edited songs so they can be reopened without importing the source again.</small></span><input type="checkbox" id="settingCacheEditedAudio"></label>
+      </section>
+      <section class="settings-section">
+        <h3>Manage cached data</h3>
+        <label class="field">AI model cache to delete
+          <select id="modelCacheSelect"><option value="all">All LyricGlyph AI models</option></select>
+        </label>
+        <div class="btnrow"><button type="button" id="deleteModelCache">Delete selected model cache</button><button type="button" class="danger" id="deleteAllCaches">Delete all LyricGlyph caches</button></div>
+        <p class="fine" id="cacheStatus" role="status"></p>
+        <h3>Song audio</h3>
+        <div class="settings-song-list" id="settingsSongList"><p class="empty compact">No saved songs.</p></div>
+        <button type="button" id="deleteAllSongCaches" class="danger">Delete all saved song audio caches</button>
+        <p class="fine">Deleting cached audio keeps song names, lyrics, timing, and project settings. Addon audio can be restored by importing the addon again.</p>
+      </section>
+    </div>
+  </section>
+</div>
+<div class="songs-overlay" id="projectSongsPanel" hidden>
+  <section class="card songs-panel" role="dialog" aria-modal="true" aria-labelledby="projectSongsTitle">
+    <div class="songs-panel-head">
+      <h2 id="projectSongsTitle">Project songs</h2>
+      <button type="button" id="closeProjectSongs" class="icon-button songs-close" aria-label="Close song list" title="Close song list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="fine">Edit song details, reorder or remove songs, and open a song timeline. The list scrolls independently of Export.</p>
+    <div class="card project-card" id="projectCard">
+      <div class="section-head"><h2>Saved songs <span class="count" id="projectCount">0 songs</span></h2></div>
+      <div id="projectSongs" class="project-songs"><p class="empty compact">No saved songs yet.</p></div>
+      <div class="btnrow"><button id="saveCurrentSong" disabled>Save song</button><button class="primary" id="addAnotherSong" type="button">＋ Add another song</button></div>
+      <p class="fine">Saved in this browser. Export songs together.</p>
+    </div>
+  </section>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/vendor/sanscript.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
